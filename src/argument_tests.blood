@@ -152,7 +152,8 @@ test "option splitting keeps values and positional arguments intact" (seed: u64,
 priv fn invalid_options(mut t: std.Tape) -> bool {
     let bad = ["", "/", "/tmp", ".", "../src", "dir//a", "foo/.GIT/bar", ":!", "--detach", "cache//"]
     let dir = bad[t.pick(bad.len())]
-    let typed = if t.pick(2) == 0 { dir.clone() } else { "$dir/foo" }
+    // "./foo" is just another spelling of "foo", so "." is only bad alone.
+    let typed = if t.pick(2) == 0 || dir == "." { dir.clone() } else { "$dir/foo" }
     let option = "--include=$typed"
     let include: Vec<str> = []
     if t.pick(2) == 0 {
@@ -191,4 +192,25 @@ test "malformed include, overlap and from placements are rejected" {
 @tag("fuzz")
 test "invalid option spellings fail without producing partial directories" (seed: u64, mut t: std.Tape) {
     assert invalid_options(mut t)
+}
+
+test "warm accepts its option in either position and form" {
+    for line in ["main --slots 2", "--slots 2 main", "main --slots=2", "--slots=2 main"] {
+        assert warm_options(line.split(" "))? == ("main", 2u64)
+    }
+    assert warm_options(["main"])? == ("main", 1u64)
+    for line in ["--slots 2", "main other", "main --slots", "main --slots=", "main --slots 0", "main --slots=+1",
+                 "--slots 1 main --slots 2", "main --unknown"] {
+        assert (try warm_options(line.split(" "))).is_err()
+    }
+}
+
+test "include accepts a leading ./ and still finds overlaps" {
+    let dirs: Vec<str> = []
+    add_include(mut dirs, "./target/")?
+    add_include(mut dirs, "././web/build")?
+    assert dirs == ["target", "web/build"]
+    for path in ["target", "./target/debug", "./", ".", "./../x", "./.git", "./-x"] {
+        assert (try add_include(mut dirs, path.clone())).is_err()
+    }
 }

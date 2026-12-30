@@ -160,6 +160,8 @@ priv fn request(args: Vec<str>, print_path: bool = false, contents: Contents = .
 
 priv fn add_include(mut dirs: Vec<str>, move path: str) fails { Problem } {
     let dir = path.strip_suffix("/") ?? move path
+    // Shell completion often adds "./". It names the same directory.
+    while (try dir.strip_prefix("./")) is .Ok(rest) { dir = move rest }
     if !safe_path(dir) || dir.starts_with("-") || dir.starts_with(":") {
         fail Problem { why: "--include needs a literal repository-relative directory: '$dir'" }
     }
@@ -217,6 +219,33 @@ priv fn split_options(move words: Vec<str>, forking: bool = false)
     (args, dirs, start, print_path, contents)
 }
 
+priv const WARM_USAGE: str = "usage: git sap warm <branch> [--slots <n>] | git sap cool"
+
+priv fn warm_options(words: Vec<str>) -> (str, u64) fails { Problem } {
+    let branch: Option<str> = .None
+    let slots: Option<u64> = .None
+    let i = 0u64
+    while i < words.len() {
+        let word: view str = words[i]
+        let value: Option<str> = if word == "--slots" {
+            i += 1
+            if i == words.len() { fail Problem { why: "--slots expects a positive integer" } }
+            .Some(words[i].clone())
+        } else if (try word.strip_prefix("--slots=")) is .Ok(text) { .Some(text) } else { .None }
+        if value is .Some(text) {
+            if slots.is_some() { fail Problem { why: "use --slots only once" } }
+            let .Some(count) = slot_count(text) else { fail Problem { why: "--slots expects a positive integer" } }
+            slots = .Some(count)
+        } else {
+            if branch.is_some() || word.starts_with("-") { fail Problem { why: WARM_USAGE } }
+            branch = .Some(word.to_owned())
+        }
+        i += 1
+    }
+    let .Some(name) = move branch else { fail Problem { why: WARM_USAGE } }
+    (name, slots ?? 1)
+}
+
 priv fn run() -> u8 needs { Checkout }
     fails { std.sys.IoError, Problem } {
     let words: Vec<str> = []
@@ -253,13 +282,12 @@ priv fn run() -> u8 needs { Checkout }
             std.sys.Stdio.write_out(HELP)?
             0
         },
-        ("warm", 1) => warm(words[0])?,
-        ("warm", 3) if words[1] == "--slots" => {
-            let .Some(slots) = slot_count(words[2]) else { fail Problem { why: "--slots expects a positive integer" } }
-            warm(words[0], slots)?
+        ("warm", _) => {
+            let (branch, slots) = warm_options(words)?
+            warm(branch, slots)?
         },
         ("cool", 0) => cool()?,
-        ("warm" | "cool", _) => fail Problem { why: "usage: git sap warm <branch> [--slots <n>] | git sap cool" },
+        ("cool", _) => fail Problem { why: WARM_USAGE },
         _ => {
             std.sys.Stdio.eprintln("sap: unknown command '$action'. Try git sap -h.")
             2
