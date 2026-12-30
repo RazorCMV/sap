@@ -77,7 +77,7 @@ git sap new -b fix/ui --from main
 git sap new -b fix/ui ../orchard-fix-ui main
 ```
 
-With an explicit folder, Git’s argument order applies: `git sap new -b fix/ui main` creates a folder called `main` and starts at `HEAD`. Both `new` and `add` accept `--from <start-point>` or `--from=<start-point>` once, without a path. You can combine either form with `--include`.
+Sap accepts the folder before or after `-b`, as Git does, and shares files with `-B`, `--track`, `--no-track`, `--lock` and `--quiet` too. With an explicit folder, Git’s argument order applies: `git sap new -b fix/ui main` creates a folder called `main` and starts at `HEAD`. Both `new` and `add` accept `--from <start-point>` or `--from=<start-point>` once, without a path. You can combine either form with `--include`.
 
 For sharing, choose a **new folder on the same APFS volume**. For example, `git sap new -b feature/ui --from origin/main` starts at your local `origin/main` without fetching. Sap looks for matching files in the worktree you ran it from. It passes `origin/main` through to Git so your usual branch tracking settings apply.
 

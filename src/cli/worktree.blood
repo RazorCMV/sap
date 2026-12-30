@@ -188,7 +188,7 @@ priv fn delegated_add(args: Vec<str>, inferred: bool, print_path: bool) -> u8 ne
         }
     }
     defer std.sys.Fs.close_quiet(move fd)
-    check_branch_destination(args, inferred)?
+    check_branch_destination(canonical(args), inferred)?
     worktree("add", args, .Normal, key, print_path)?
 }
 

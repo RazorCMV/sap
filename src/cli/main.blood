@@ -267,6 +267,40 @@ priv fn run() -> u8 needs { Checkout }
     }
 }
 
+// Reduce the orders and options that don't change which files Git checks out
+// to the forms request() knows. Git still receives the original arguments.
+priv fn canonical(args: Vec<str>) -> Vec<str> {
+    let branch: Option<str> = .None
+    let detach = false
+    let track = false
+    let rest: Vec<str> = []
+    let i = 0u64
+    while i < args.len() {
+        match args.get_view(i) ?? "" {
+            "-b" | "-B" => {
+                i += 1
+                if branch.is_some() || i == args.len() { return args.clone() }
+                branch = .Some(args[i].clone())
+            },
+            "-d" | "--detach" => detach = true,
+            "--track" | "--no-track" => track = true,
+            "--lock" | "-q" | "--quiet" => {},
+            word => {
+                if word.starts_with("-") { return args.clone() }
+                rest.push(word.to_owned())
+            },
+        }
+        i += 1
+    }
+    if rest.is_empty() { return args.clone() }
+    if branch.is_some() && detach || branch.is_none() && track { return args.clone() }
+    let out: Vec<str> = []
+    if branch is .Some(name) { out.push("-b"); out.push(name.clone()) }
+    if detach { out.push("--detach") }
+    out.append_move(move rest)
+    out
+}
+
 priv fn add(move words: Vec<str>, forking: bool = false) -> u8 needs { Checkout } fails { std.sys.IoError, Problem } {
     let (args, dirs, start, print_path, contents) = split_options(move words, forking)?
     if args.is_empty() {
@@ -286,14 +320,15 @@ priv fn add(move words: Vec<str>, forking: bool = false) -> u8 needs { Checkout 
         args.push(move path)
         if move start is .Some(rev) { args.push(move rev) }
     }
-    let req = request(args, print_path, contents)
+    let form = if forking { args.clone() } else { canonical(args) }
+    let req = request(form, print_path, contents)
     if forking {
         let .Some(predicted) = req else {
             fail Problem { why: "fork needs -b <new-branch> [<path>] or --detach <path>, with no start point" }
         }
         check_destination(predicted.path, true, true)?
     } else {
-        check_branch_destination(args, inferred)?
+        check_branch_destination(form, inferred)?
     }
     if inferred && !print_path { std.sys.Stdio.eprintln("sap: ${args[2]}") }
     let dest = if print_path {
