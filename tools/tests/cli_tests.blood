@@ -218,3 +218,23 @@ test "shortcut from a subdirectory shares data and protects edits on removal" {
         let _ = r.git(["show-ref", "--verify", "refs/heads/feature/auth"])?
     }
 }
+
+test "doctor still reports file sharing when prewarming cannot be inspected" {
+    provide { std.sys.Host, std.os.Libc } {
+        let tmp = std.r#test.TempDir.with_prefix("sap-doctor-keg-")?
+        defer tmp.close()?
+        let r = seed(tmp.path())?
+        let root = std.sys.Fs.resolve(tmp.path())?
+        let bin = "$root/brew/Cellar/git-sap/1/bin"
+        std.sys.Fs.make_dir_all(bin)?
+        std.sys.Fs.make_dir_all("$root/brew/opt")?
+        std.sys.Fs.write("$bin/git-sap", std.sys.Fs.read("../git-sap")?)?
+        chmod("$bin/git-sap", 0o755)?
+        std.sys.Fs.symlink("../Cellar/git-sap/1", "$root/brew/opt/git-sap")?
+        let _ = execute(r.command("$bin/git-sap", ["warm", "main"]))?
+        std.sys.Fs.remove("$root/brew/opt/git-sap")?
+        let info = execute(r.command("$bin/git-sap", ["doctor"]))?
+        assert info.stdout.contains("Sharing: use a new folder")
+        assert info.stdout.contains("Prewarming: unavailable (Homebrew's")
+    }
+}
