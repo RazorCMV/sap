@@ -1,0 +1,61 @@
+namespace sap
+
+// A clone keeps its donor's modification time. Tools such as Cargo compare
+// that time with an earlier build, so a build directory shared by worktrees
+// could pass off another checkout's code as current. Give checked-out files
+// the current time, like Git does. --include keeps the original times: the
+// included build is only reusable while they match.
+priv fn freshen_file(path: str) -> std.sys.CStat needs { Darwin, std.os.Libc } fails { Problem } {
+    let fd = std.os.open(path, O_NOFOLLOW_ANY | std.os.O_NONBLOCK, 0) catch {
+        std.os.Errno { code } => fail Problem { why: "cannot open $path (errno $code)" },
+    }
+    defer std.os.close_quiet(move fd)
+    try {
+        let meta = std.sys.stat_meta(fd.fstat()?)
+        if !(meta.kind is .File) || meta.nlink != 1 { fail Problem { why: "unexpected clone metadata: $path" } }
+        let _ = Darwin.futimens(fd.borrow().raw_fd(), FileTimes {})?
+        fd.fstat()?
+    } catch {
+        std.os.Errno { code } => fail Problem { why: "cannot update the time of $path (errno $code)" },
+        _ => ?,
+    }
+}
+
+priv fn freshen_files(paths: Vec<str>) -> Vec<std.sys.CStat>
+    needs { Darwin, std.os.Libc, std.tasks.Tasks } fails { Problem } {
+    let results = std.tasks.par_map(paths.view_of()) { path => try freshen_file(path) }
+    let stats: Vec<std.sys.CStat> = Vec.with_capacity(paths.len())
+    for result in move results { stats.push(result?) }
+    stats
+}
+
+// The index is complete and private here. Update its cached times as well,
+// so Git sees unchanged files. If the index lands within the same second,
+// Git still reads each file once, as it does after its own checkout.
+priv fn freshen(stage: Stage, width: u64) needs { Checkout } fails { Problem, std.sys.IoError } {
+    let index = std.bytes.Bytes.from_vec(std.sys.Fs.read(stage.index)?)
+    let offsets: Vec<u64> = []
+    let paths: Vec<str> = []
+    for entry in inventory(index, width)? {
+        if entry.kind is .Regular(_) {
+            offsets.push(entry.offset)
+            paths.push("${stage.tree}/${entry.path}")
+        }
+    }
+    let stats = freshen_files(paths)?
+    for i in 0..stats.len() {
+        if !cache_stat(mut index, offsets[i], stats[i]) { fail Problem { why: "unsupported file time" } }
+    }
+    index_trailer(mut index, width, false)
+    std.sys.Fs.write_atomic(stage.index, index)?
+}
+
+// A fork's index has no cached times yet. Include its untracked files.
+priv fn freshen_fork(stage: Stage, files: Vec<ForkFile>)
+    needs { Darwin, std.os.Libc, std.tasks.Tasks } fails { Problem } {
+    let paths: Vec<str> = []
+    for file in files {
+        if file.before is .Some(st) && st.kind is .File { paths.push("${stage.tree}/${file.path}") }
+    }
+    let _ = freshen_files(paths)?
+}

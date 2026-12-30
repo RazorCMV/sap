@@ -11,6 +11,14 @@ priv shareable extern service Darwin {
         -> i32 fails { std.os.Errno } = "getattrlist";
     fn getattrlistbulk(dirfd: i32, attrs: BulkAttrs, mut data: [u8], options: u64)
         -> i32 fails { std.os.Errno } = "getattrlistbulk";
+    fn futimens(fd: i32, times: FileTimes) -> i32 fails { std.os.Errno } = "futimens";
+}
+
+// Darwin sys/stat.h: struct timespec[2] with UTIME_NOW in both tv_nsec fields.
+@repr(C) @derive(Copy)
+priv struct FileTimes {
+    accessed_sec: i64 = 0, accessed_nsec: i64 = -1,
+    modified_sec: i64 = 0, modified_nsec: i64 = -1,
 }
 
 // Darwin sys/attr.h: read names and all stat-equivalent metadata for every

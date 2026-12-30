@@ -235,3 +235,36 @@ test "explicit opt-out uses Git" {
         compare(r, tmp.join("wt")?)?
     }
 }
+
+test "new, prewarmed and forked files get the current time unless a build is included" {
+    provide { std.sys.Host, std.os.Libc } {
+        let tmp = std.r#test.TempDir.with_prefix("sap-times-")?
+        defer tmp.close()?
+        let r = seed(tmp.path())?
+        let source = "${r.dir}/keep"
+        let _ = execute(r.command("touch", ["-t", "202001010000", source.clone()]))?
+        let old = std.sys.Fs.stat(source)?.modified
+        let _ = r.native(["-d", "../fresh"])?
+        assert std.sys.Fs.stat(tmp.join("fresh/keep")?)?.modified.ns > old.ns
+        // The index already holds the new time: Git finds nothing to refresh.
+        let _ = r.at(tmp.join("fresh")?).git(["diff-files", "--quiet"])?
+        let _ = r.git(["sap", "fork", "-d", "../forked"])?
+        assert std.sys.Fs.stat(tmp.join("forked/keep")?)?.modified.ns > old.ns
+        let _ = warm(r)?
+        let _ = execute(r.command("sleep", ["0.05"]))?
+        let marker = tmp.join("marker")?
+        put(marker, "")?
+        let built = std.sys.Fs.stat(marker)?.modified
+        let log = r.native(["-d", "../warmed"])?
+        wait_for_workers(log)?
+        assert log.contains("prewarmed checkout")
+        assert std.sys.Fs.stat(tmp.join("warmed/keep")?)?.modified.ns > built.ns
+        let _ = r.git(["sap", "cool"])?
+        put("${r.dir}/.git/info/exclude", "build/\n")?
+        std.sys.Fs.create_dir("${r.dir}/build")?
+        put("${r.dir}/build/out", "x")?
+        let _ = r.git(["sap", "new", "-d", "../built", "--include", "build"])?
+        assert std.sys.Fs.stat(tmp.join("built/keep")?)?.modified == old
+        assert std.sys.Fs.stat(source)?.modified == old
+    }
+}

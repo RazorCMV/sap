@@ -261,7 +261,11 @@ priv fn create(req: Request, args: Vec<str>, dirs: Vec<str>, watcher: std.sys.Si
                 prepare(repo, stage, watcher, mut timings, purpose, req.start is .Revision(_))?.counts
             },
         }
-        if !dirs.is_empty() {
+        if dirs.is_empty() {
+            if snapshot is .Some(state) { freshen_fork(stage, state.files)? }
+            else { freshen(stage, repo.commit.len() / 2)? }
+            mark(mut timings, "freshen")
+        } else {
             check_signal(watcher)?
             include_dirs(repo, stage, dirs, dest, watcher)?
             mark(mut timings, "include")
