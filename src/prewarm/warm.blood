@@ -131,7 +131,8 @@ priv fn check_hooks(repo: Repo, hook: HookCheck) -> HookCheck
 priv fn registration_mode(repo: Repo, hook: HookCheck) -> WorktreeMode needs { std.sys.Fs } {
     let .Verified(before) = hook else { return .Register }
     let config = std.sys.Fs.stat("${repo.common}/config") ?? return .Register
-    if before != config || (std.sys.Fs.exists("${repo.common}/hooks/reference-transaction") ?? true) {
+    let hooks = std.path.parent_view(repo.hook) ?? return .Register
+    if before != config || (std.sys.Fs.exists("$hooks/reference-transaction") ?? true) {
         return .Register
     }
     .RegisterWithoutSapHook

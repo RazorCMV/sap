@@ -81,7 +81,7 @@ With an explicit folder, Git’s argument order applies: `git sap new -b fix/ui 
 
 For sharing, choose a **new folder on the same APFS volume**. For example, `git sap new -b feature/ui --from origin/main` starts at your local `origin/main` without fetching. Sap looks for matching files in the worktree you ran it from. It passes `origin/main` through to Git so your usual branch tracking settings apply.
 
-Sap rechecks the start point just before registration, including the default `HEAD`. With only a path, it also checks whether a branch named after the folder has appeared. If the branch exists, a name is ambiguous or the revision has moved, Sap hands the original request to `git worktree add`. Git also handles existing empty destinations, sparse checkouts, submodules, custom filters, post-checkout hooks and some Git settings. With [`--include`](#including-ignored-directories), Sap stops instead of falling back to Git.
+Sap rechecks the start point just before registration, including the default `HEAD`. With only a path, it also checks whether a branch named after the folder has appeared. If the branch exists, a name is ambiguous or the revision has moved, Sap hands the original request to `git worktree add`. Git also handles existing empty destinations, sparse checkouts, submodules, custom filters, executable post-checkout hooks and some Git settings, including a relative `core.hooksPath`. With [`--include`](#including-ignored-directories), Sap stops instead of falling back to Git.
 
 To see how many files Sap cloned or why it used Git, run `SAP_TRACE=1 git sap new --detach ../scratch`.
 

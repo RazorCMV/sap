@@ -290,6 +290,15 @@ priv fn create(req: Request, args: Vec<str>, dirs: Vec<str>, watcher: std.sys.Si
             fail Problem { why: "$rev moved during preparation" }
         }
         mark(mut timings, "revision")
+        // An absolute hooksPath can point into the very tree Git would create.
+        // Also recheck executability after waiting for registration.
+        let parent = std.path.parent_view(repo.hook)
+        while parent is .Some(dir) {
+            if std.text.eq_ignore_ascii_case(dir, dest) { fail Problem { why: "post-checkout hook in destination" } }
+            if dir == "/" { break }
+            parent = std.path.parent_view(dir)
+        }
+        if runs_hook(repo.hook)? { fail Problem { why: "post-checkout hook" } }
         let mode = registration_mode(repo, hook)
         check_signal(watcher)?
         (ready, mode, move fd, move key)

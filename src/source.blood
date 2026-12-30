@@ -15,6 +15,9 @@ priv fn config_pair(pair: str) -> (view str, Option<view str>) from { pair } {
 // events and unknown checkout settings require Git's ordinary checkout.
 priv fn compatible_setting(key: str, value: str) -> bool {
     match key {
+        // rev-parse resolves an absolute directory, and source() looks for a
+        // hook in it. Git would resolve a relative one in the new worktree.
+        "core.hookspath" => value.starts_with("/") || value.starts_with("~/"),
         "core.eol" => value == "lf" || value == "native",
         "core.autocrlf" | "core.sparsecheckout" | "worktree.guessremote" =>
             std.text.eq_ignore_ascii_case(value, "false"),
@@ -48,6 +51,15 @@ priv fn check_config(text: str) -> Warming fails { Problem } {
     if ref_event { move hook } else { .Available }
 }
 
+// Git ignores a hook that isn't executable.
+priv fn runs_hook(path: str) -> bool needs { std.sys.Fs } fails { std.sys.IoError } {
+    let meta = std.sys.Fs.stat(path) catch {
+        std.sys.IoError { kind: .NotFound, .. } => return false,
+        _ => ?,
+    }
+    (meta.mode & 0o111) != 0
+}
+
 priv fn source(start: Start = .Head) -> (Repo, Warming)
     needs { std.sys.Env, std.sys.Process, std.sys.Fs, std.tasks.Tasks } fails { Problem, std.sys.IoError } {
     for name in ["GIT_DIR", "GIT_WORK_TREE", "GIT_COMMON_DIR", "GIT_INDEX_FILE", "GIT_ATTR_SOURCE"] {
@@ -60,8 +72,17 @@ priv fn source(start: Start = .Head) -> (Repo, Warming)
             "^(core\\.(repositoryformatversion|autocrlf|eol|hookspath|sparsecheckout|worktree|symlinks)|hook\\..+\\.event|hook\\.sap-prewarm\\.(command|enabled)|worktree\\.guessremote)$",
         ]))?,
     }
-    if std.sys.Fs.exists(repo.hook)? || std.sys.Fs.exists("${repo.admin}/config.worktree")? {
-        fail Problem { why: "post-checkout hook or per-worktree config" }
+    if runs_hook(repo.hook)? { fail Problem { why: "post-checkout hook" } }
+    // Git copies config.worktree to a new admin directory. Relative and
+    // conditional includes there can resolve differently during checkout.
+    let local = "${repo.admin}/config.worktree"
+    if std.sys.Fs.exists(local)? {
+        let keys = capture(git(["config", "--file", local.clone(), "--no-includes", "--name-only", "--list", "-z"]))?
+        for key in keys.split_views("\0") {
+            if key == "include.path" || key.starts_with("includeif.") {
+                fail Problem { why: "per-worktree config include" }
+            }
+        }
     }
     let warming = check_config(config)?
     if enabled("SAP_NO_POOL") || enabled("SAP_NO_BULK") || enabled("SAP_NO_CLONE") { warming = .Disabled }
