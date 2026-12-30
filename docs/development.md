@@ -79,7 +79,7 @@ git sap new -b fix/ui ../orchard-fix-ui main
 
 With an explicit folder, Git’s argument order applies: `git sap new -b fix/ui main` creates a folder called `main` and starts at `HEAD`. Both `new` and `add` accept `--from <start-point>` or `--from=<start-point>` once, without a path. You can combine either form with `--include`.
 
-For sharing, choose a **new folder on the same APFS volume**. For example, `git sap new -b feature/ui --from origin/main` starts at your local `origin/main` without fetching. Sap looks for matching files in the worktree you ran it from. It passes `origin/main` through to Git so your usual branch tracking settings apply.
+For sharing, choose a **new folder on the same APFS volume**. For example, `git sap new -b feature/ui --from origin/main` starts at your local `origin/main` without fetching. Sap looks for matching files in the worktree you ran it from. From a bare repository, it uses one of the linked worktrees, preferably one at the same commit. Give an explicit folder there, and run `fork` or `--include` inside the worktree you want to copy. It passes `origin/main` through to Git so your usual branch tracking settings apply.
 
 Sap rechecks the start point just before registration, including the default `HEAD`. With only a path, it also checks whether a branch named after the folder has appeared. If the branch exists, a name is ambiguous or the revision has moved, Sap hands the original request to `git worktree add`. Git also handles existing empty destinations, sparse checkouts, submodules, custom filters, post-checkout hooks and some Git settings. With [`--include`](#including-ignored-directories), Sap stops instead of falling back to Git.
 

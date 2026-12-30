@@ -84,6 +84,9 @@ priv fn shortcut(branch: str, revision: Option<str>, forking: bool) -> (str, Dis
     }
     // Even when Git must do the checkout, pass it the expanded path.
     let path = match found {
+        .Ready(repo, _) if repo.bare => fail Problem {
+            why: "a bare repository needs an explicit folder. Try git sap new -b $branch <path>.",
+        },
         .Ready(repo, _) => sibling(repo.root, branch),
         _ => sibling(one_line(capture(git(["rev-parse", "--show-toplevel"]))?)?, branch),
     }

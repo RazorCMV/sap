@@ -231,6 +231,9 @@ priv fn create(req: Request, args: Vec<str>, dirs: Vec<str>, watcher: std.sys.Si
         .Ready(repo, warming) => (repo, warming),
         .Failed(why) => fail Problem { why },
     }
+    if repo.bare && (!dirs.is_empty() || !(req.contents is .Clean)) {
+        fail Problem { why: "run this inside the worktree whose files you want to copy" }
+    }
     let dest = preflight(req, repo)?
     let watched: Option<Watch> = if req.contents is .Clean { matching_branch(repo, warming) } else { .None }
     let stage = scratch(repo)?
@@ -283,7 +286,7 @@ priv fn create(req: Request, args: Vec<str>, dirs: Vec<str>, watcher: std.sys.Si
             recheck_fork(repo, state, req.contents)?
         } else {
             if req.start is .InferBranch { check_inferred_branch(dest)? }
-            inspect(".", req.start)?
+            inspect_here(req.start)?
         }
         if current.commit != repo.commit {
             let rev: view str = if req.start is .Revision(name) { name } else { "HEAD" }

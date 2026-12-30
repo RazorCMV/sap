@@ -54,7 +54,7 @@ priv fn source(start: Start = .Head) -> (Repo, Warming)
         if std.sys.Env.var_bytes(name).is_some() { fail Problem { why: "$name is set" } }
     }
     let (repo, config) = all {
-        inspect(".", start)?,
+        inspect_here(start)?,
         capture(git([
             "config", "--null", "--get-regexp",
             "^(core\\.(repositoryformatversion|autocrlf|eol|hookspath|sparsecheckout|worktree|symlinks)|hook\\..+\\.event|hook\\.sap-prewarm\\.(command|enabled)|worktree\\.guessremote)$",

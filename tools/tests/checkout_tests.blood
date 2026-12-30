@@ -235,3 +235,35 @@ test "explicit opt-out uses Git" {
         compare(r, tmp.join("wt")?)?
     }
 }
+
+test "a bare repository shares files from a linked worktree" {
+    provide { std.sys.Host, std.os.Libc } {
+        let tmp = std.r#test.TempDir.with_prefix("sap-bare-")?
+        defer tmp.close()?
+        let r = seed(tmp.path())?
+        let _ = r.git(["clone", "-q", "--bare", ".", "../bare.git"])?
+        let bare = r.at(tmp.join("bare.git")?)
+        let alone = bare.trace(["sap", "new", "-d", "../alone"])?
+        assert alone.contains("git worktree add (bare repository without")
+        let _ = bare.git(["worktree", "remove", "../alone"])?
+        let _ = bare.git(["worktree", "add", "-q", "-b", "work", "../work"])?
+        let common = std.sys.Fs.resolve(bare.dir)?
+        let _ = bare.git(["config", "includeIf.gitdir:$common/worktrees/work.path", "$common/donor-config"])?
+        let _ = bare.git(["config", "-f", "$common/donor-config", "core.autocrlf", "true"])?
+        assert r.at(tmp.join("work")?).git(["config", "core.autocrlf"])? == "true\n"
+        put(tmp.join("work/file")?, "unfinished\n")?
+        for line in ["sap new -b one ../one main", "sap new --detach ../two HEAD --print-path"] {
+            assert bare.trace(line.split(" "))?.contains("APFS:")
+        }
+        for name in ["one", "two"] {
+            assert r.at(tmp.join(name)?).git(["status", "--porcelain"])?.is_empty()
+            assert text(tmp.join("$name/file")?)? == "one\n"
+        }
+        assert text(tmp.join("work/file")?)? == "unfinished\n"
+        assert bare.reject(["sap", "new", "-b", "short"])?.contains("needs an explicit folder")
+        assert bare.reject(["sap", "fork", "-b", "copy", "../copy"])?.contains("inside the worktree")
+        assert bare.reject(["sap", "new", "-d", "../built", "--include", "build"])?.contains("inside the worktree")
+        let _ = bare.reject(["show-ref", "--verify", "--quiet", "refs/heads/short"])?
+        assert matching(bare.dir, "sap-stage-")?.is_empty()
+    }
+}

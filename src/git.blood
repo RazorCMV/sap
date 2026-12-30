@@ -119,6 +119,52 @@ priv struct Repo {
     common: str,
     hook: str,
     commit: str,
+    bare: bool = false,
+}
+
+// A bare repository has no files to share, but one of its linked worktrees
+// does. Resolve the start point here and borrow only that worktree's files.
+// Prefer one at the same commit; every clone is verified either way.
+priv fn inspect_bare(start: Start) -> Option<Repo>
+    needs { std.sys.Process } fails { std.sys.IoError, Problem } {
+    let kind = output(git(["rev-parse", "--is-bare-repository"]))?
+    if decode_lossy(move kind.stdout) != "true\n" { return .None }
+    let rev: view str = if start is .Revision(name) { name } else { "HEAD" }
+    let commit = one_line(capture(git([
+        "-c", "core.warnAmbiguousRefs=true", "rev-parse", "--verify", "--end-of-options", "$rev^{commit}",
+    ]), start is .Revision(_))?)?
+    let common = one_line(capture(git(["rev-parse", "--path-format=absolute", "--git-common-dir"]))?)?
+    let list = capture(git(["worktree", "list", "--porcelain", "-z"]))?
+    let donor: Option<Repo> = .None
+    for record in list.split("\0\0") {
+        let fields = record.split("\0")
+        if !fields[0].starts_with("worktree /") || fields.contains("bare") || record.contains("\0prunable") { continue }
+        let same = fields.contains("HEAD $commit")
+        if donor.is_some() && !same { continue }
+        let path = fields[0]["worktree ".len()..fields[0].len()]
+        let found = inspect(path) catch { Problem { .. } => continue, _ => ? }
+        if found.root != path || found.common != common { continue }
+        donor = .Some(move found)
+        if same { break }
+    }
+    let .Some(repo) = move donor else { fail Problem { why: "bare repository without a linked worktree to share files from" } }
+    // Borrow files only. The donor can have different conditional Git
+    // settings, including line endings and the hooks directory.
+    repo.admin = common.clone()
+    repo.hook = one_line(capture(git(["rev-parse", "--path-format=absolute", "--git-path", "hooks/post-checkout"]))?)?
+    repo.commit = move commit
+    repo.bare = true
+    .Some(move repo)
+}
+
+priv fn inspect_here(start: Start) -> Repo needs { std.sys.Process } fails { std.sys.IoError, Problem } {
+    inspect(".", start) catch {
+        Problem { why } => {
+            if inspect_bare(start)? is .Some(repo) { return repo }
+            fail Problem { why }
+        },
+        _ => ?,
+    }
 }
 
 priv fn inspect(dir: str, start: Start = .Head) -> Repo
