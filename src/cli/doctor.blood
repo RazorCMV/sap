@@ -26,9 +26,70 @@ priv fn pool_status(repo: Repo, settings: Warming) -> str needs { Checkout } fai
     "$branch ($ready/${watch.slots} ready)"
 }
 
+// Filters and submodules depend on the commit rather than the configuration.
+// Ask Git without writing an index. Older Git versions can't read attributes
+// from a commit; leave those checks to the checkout itself.
+priv fn commit_problem(repo: Repo) -> Option<str> needs { std.sys.Process } {
+    let at = ["-C", repo.root.clone()]
+    let list = git(at.to_vec())
+    list.args.append_move(["ls-tree", "-r", "-z", "--full-tree", repo.commit.clone()])
+    let text = capture(list) catch {
+        Problem { why } => return .Some(why),
+        std.sys.IoError { .. } => return .Some("cannot inspect HEAD"),
+    }
+    let paths = std.bytes.Bytes.new()
+    for record in text.split_views("\0") {
+        let tab = record.find("\t") ?? continue
+        if record.starts_with("160000 ") { return .Some("submodule or unsupported file type") }
+        paths.push_str(record[tab + 1..record.len()])
+        paths.push_byte(0)
+    }
+    let check = git(at.to_vec())
+    check.args.append_move(["check-attr", "--source=${repo.commit}", "--all", "-z", "--stdin"])
+    let attrs = feed(check, paths) ?? return .None
+    let _ = conversions(attrs) catch { Problem { why } => return .Some(why) }
+    .None
+}
+
+// Another user's process also refuses the signal, but it exists.
+priv fn process_gone(pid: u64) -> bool needs { std.sys.Process } {
+    std.sys.Process.kill(pid, 0) catch {
+        std.os.Errno { code } => return code == std.os.ESRCH,
+    }
+    false
+}
+
+// A killed Sap can leave its private stage behind. Only report one whose
+// process is gone: after a failed installation it can hold the only copy.
+priv fn abandoned_stages(common: str) -> Vec<str> needs { std.sys.Fs, std.sys.Process } {
+    let dirs = [common.clone()].to_vec()
+    for entry in std.sys.Fs.list("$common/worktrees") ?? [] {
+        dirs.push("$common/worktrees/${entry.name}")
+    }
+    let found: Vec<str> = []
+    for dir in dirs {
+        for entry in std.sys.Fs.list(dir) ?? [] {
+            let name = entry.name.strip_prefix("sap-stage-") ?? continue
+            let parts = name.split_once("-") ?? continue
+            let pid = std.num.parse_u64(parts.before) ?? continue
+            if entry.kind is .Dir && pid != 0 && process_gone(pid) {
+                found.push("$dir/${entry.name}")
+            }
+        }
+    }
+    found
+}
+
 priv fn doctor() -> u8 needs { Checkout } fails { Problem, std.sys.IoError } {
     let git_version = one_line(capture(git(["--version"]))?)?
     std.sys.Stdio.write_out("git-sap $VERSION\n$git_version\n")?
+    // Leftovers remain useful even if the current settings prevent sharing.
+    let common = capture(git(["rev-parse", "--path-format=absolute", "--git-common-dir"])) ?? ""
+    if (try one_line(common)) is .Ok(dir) {
+        for path in abandoned_stages(dir) {
+            std.sys.Stdio.write_out("Leftover: $path (inspect before removing)\n")?
+        }
+    }
     let (repo, settings) = source() catch {
         Problem { why } => {
             std.sys.Stdio.write_out("Filesystem: ${volume_type(".")}\nCheckout: $why\n")?
@@ -36,6 +97,11 @@ priv fn doctor() -> u8 needs { Checkout } fails { Problem, std.sys.IoError } {
             return 1
         },
         _ => ?,
+    }
+    if commit_problem(repo) is .Some(why) {
+        std.sys.Stdio.write_out("Worktree: ${repo.root}\nFilesystem: ${volume_type(repo.root)}\nCheckout: $why\n")?
+        std.sys.Stdio.write_out("New worktrees at HEAD use Git and share no files.\n")?
+        return 1
     }
     let fs = volume_type(repo.root)
     std.sys.Stdio.write_out("Worktree: ${repo.root}\nFilesystem: $fs\n")?

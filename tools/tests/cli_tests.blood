@@ -218,3 +218,42 @@ test "shortcut from a subdirectory shares data and protects edits on removal" {
         let _ = r.git(["show-ref", "--verify", "refs/heads/feature/auth"])?
     }
 }
+
+test "doctor reports filters, submodules and abandoned stages" {
+    provide { std.sys.Host, std.os.Libc } {
+        let tmp = std.r#test.TempDir.with_prefix("sap-doctor-head-")?
+        defer tmp.close()?
+        let r = seed(tmp.path())?
+        let stage = "${r.dir}/.git/sap-stage-999999999-1"
+        let active = "${r.dir}/.git/sap-stage-${std.sys.Process.pid()}-1"
+        std.sys.Fs.create_dir(stage)?
+        std.sys.Fs.create_dir(active)?
+        let info = r.git(["sap", "doctor"])?
+        assert info.contains("Leftover: ") && info.contains("sap-stage-999999999-1")
+        assert !info.contains("sap-stage-${std.sys.Process.pid()}-1") && info.contains("Sharing: use")
+        let blocked = execute(r.command("git", ["-c", "core.autocrlf=true", "sap", "doctor"]), true)?
+        assert blocked.status is .Code { code: 1 } && blocked.stdout.contains("sap-stage-999999999-1")
+        assert std.sys.Fs.exists(stage)?
+        std.sys.Fs.remove_tree(stage)?
+        std.sys.Fs.remove_tree(active)?
+        put("${r.dir}/.gitattributes", "file filter=lfs\n")?
+        r.commit()?
+        let filter = execute(r.at("${r.dir}/dir").command("git", ["sap", "doctor"]), true)?
+        assert filter.status is .Code { code: 1 }
+        assert filter.stdout.contains("Checkout: checkout filter") && !filter.stdout.contains("Sharing:")
+        std.sys.Fs.remove("${r.dir}/.gitattributes")?
+        r.commit()?
+        assert r.git(["sap", "doctor"])?.contains("Sharing: use")
+        let link = "160000,${r.rev()?},module"
+        let _ = r.git(["update-index", "--add", "--cacheinfo", link])?
+        let _ = r.git(["commit", "-qm", "module"])?
+        let module = execute(r.command("git", ["sap", "doctor"]), true)?
+        assert module.status is .Code { code: 1 }
+        assert module.stdout.contains("Checkout: submodule")
+        // A missing tree must not turn a failed inspection into a clean bill of health.
+        let tree = r.rev("HEAD^{tree}")?
+        std.sys.Fs.remove("${r.dir}/.git/objects/${tree[..2]}/${tree[2..tree.len()]}")?
+        let broken = execute(r.command("git", ["sap", "doctor"]), true)?
+        assert broken.status is .Code { code: 1 } && !broken.stdout.contains("Sharing:")
+    }
+}

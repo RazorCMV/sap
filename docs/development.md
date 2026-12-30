@@ -25,7 +25,7 @@ For `just install`, the default prefix is `~/.local`. In Zsh, add `fpath=("$HOME
 
 `git sap new`, `git sap add` and `git sap fork` accept `--print-path` with the checkout forms in `git sap -h`. The flag reserves stdout for a single absolute path and newline. Check for exit status zero before using the path. Git and hook output on stdout is suppressed, and diagnostics on stderr remain visible. Sap rejects paths with line breaks and options for which it cannot determine the destination.
 
-`git sap doctor` reports the Git and Sap versions, the worktree's filesystem and whether its Git directory shares the volume. It checks named hook support and counts spares marked ready for the watched branch tip. A checkout validates the spare again. Doctor doesn't write a test file or run a checkout. An unsupported Git configuration or missing repository returns a nonzero status. Optional prewarming can be unavailable while regular checkouts still work.
+`git sap doctor` reports the Git and Sap versions, the worktree's filesystem and whether its Git directory shares the volume. It checks named hook support and counts spares marked ready for the watched branch tip. It also reports submodules and content filters at `HEAD` that send checkouts to Git, and private `sap-stage-…` folders left by an interrupted checkout. It doesn’t delete them. A checkout validates the spare again. Doctor doesn't write a test file or run a checkout. An unsupported Git configuration, a commit that needs a Git checkout or a missing repository returns a nonzero status. Optional prewarming can be unavailable while regular checkouts still work.
 
 ## How Sap creates a worktree
 

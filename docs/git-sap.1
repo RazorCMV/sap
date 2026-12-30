@@ -107,8 +107,9 @@ Registered worktrees and branches stay in place.
 .It Cm doctor
 Report versions, filesystem, checkout settings and prewarming status.
 This command reads the current worktree without creating or claiming a spare.
-It exits unsuccessfully if the worktree cannot be inspected or its
-configuration requires a Git checkout.
+It also lists private folders left by an interrupted checkout.
+It exits unsuccessfully if the worktree cannot be inspected, or if its
+configuration or current commit requires a Git checkout.
 .El
 .Sh CHECKOUT OPTIONS
 .Bl -tag -width "--print-path"
