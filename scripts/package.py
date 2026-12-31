@@ -14,7 +14,7 @@ from urllib.request import urlopen
 ROOT = Path(__file__).resolve().parents[1]
 DIST = ROOT / "dist"
 NOTICES = {
-    "THIRD-PARTY-NOTICES.md": "cd28d853c550438c5d757680e8db4dc43f82980d161c6e20ef9489913110eaab",
+    "THIRD-PARTY-NOTICES.md": "64e61d840d0c7d7ed629eccf392f2845a9e1ab32f03d3ea94bc3eb0575fc179d",
     "UNICODE-LICENSE.txt": "e7a93b009565cfce55919a381437ac4db883e9da2126fa28b91d12732bc53d96",
 }
 
