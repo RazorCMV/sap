@@ -79,7 +79,7 @@ Medians of six runs on an M1 Pro with prewarming off. Git can be faster on [smal
 
 ## Build on macOS
 
-Sap is written in [Blood](https://blood-lang.org/). To build from source, install the Xcode Command Line Tools and [Blood](https://github.com/anomalyco/blood#get-started) on an Apple Silicon Mac running macOS 15 or later. Sap pins Blood 0.0.25. Run these commands from the `sap` directory:
+Sap is written in [Blood](https://blood-lang.org/). To build from source, install the Xcode Command Line Tools and [Blood](https://github.com/anomalyco/blood#get-started) on an Apple Silicon Mac running macOS 15 or later. Sap pins Blood 0.0.28. Run these commands from the `sap` directory:
 
 ```sh
 blood pkg fetch

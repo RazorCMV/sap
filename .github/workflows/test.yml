@@ -22,11 +22,11 @@ jobs:
         with:
           persist-credentials: false
       - run: python3 -B scripts/test_release.py
-      - name: Install Blood 0.0.25
+      - name: Install Blood 0.0.28
         working-directory: ${{ runner.temp }}
         run: |
-          curl -fsSL --retry 2 -o blood.tar.gz https://github.com/anomalyco/blood/releases/download/v0.0.25/blood-0.0.25-macos-arm64.tar.gz
-          echo 'd480f13c805a11a829297fd5dcc9cb0cef71fbcbbacae87725dd3edaabdbe566  blood.tar.gz' | shasum -a 256 -c -
+          curl -fsSL --retry 2 -o blood.tar.gz https://github.com/anomalyco/blood/releases/download/v0.0.28/blood-0.0.28-macos-arm64.tar.gz
+          echo '67037f4b13d6e8eacfd9f320dac2a02f9f6fe393263bed06d02ba281db2d9ee1  blood.tar.gz' | shasum -a 256 -c -
           mkdir toolchain
           tar -xzf blood.tar.gz -C toolchain
           echo "$PWD/toolchain" >> "$GITHUB_PATH"
