@@ -214,3 +214,16 @@ test "include accepts a leading ./ and still finds overlaps" {
         assert (try add_include(mut dirs, path.clone())).is_err()
     }
 }
+
+test "argument order and unrelated options keep a checkout predictable" {
+    for (line, expected) in [("../wt -b x", "-b x ../wt"), ("../wt main -b x", "-b x ../wt main"),
+                             ("-B x ../wt main", "-b x ../wt main"), ("--track -b x ../wt main", "-b x ../wt main"),
+                             ("--no-track -b x ../wt", "-b x ../wt"), ("../wt --detach", "--detach ../wt"),
+                             ("--lock ../wt", "../wt"), ("-q -d ../wt main", "--detach ../wt main")] {
+        assert canonical(line.split(" ")) == expected.split(" ")
+    }
+    for line in ["-q", "--lock --quiet", "-b x -b y ../wt", "-b", "-b x -d ../wt", "--track ../wt", "-f ../wt", "--orphan ../wt",
+                 "--reason why --lock ../wt", "-b x -- ../wt", "../wt -", "-bx ../wt"] {
+        assert canonical(line.split(" ")) == line.split(" ")
+    }
+}
