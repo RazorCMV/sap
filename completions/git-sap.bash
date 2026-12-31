@@ -6,9 +6,27 @@ _git_sap() {
     COMPREPLY=()
     if (( cword == idx + 1 )); then
         candidates='new add fork list remove warm cool doctor help --version -h --help'
-    elif [[ $prev == --from || ( $action == warm && $cword == "$((idx+2))" ) ]]; then
+    elif [[ $action == warm || $prev == --from ]]; then
         local refs=(refs/heads)
-        [[ $prev == --from ]] && refs+=(refs/remotes refs/tags)
+        if [[ $action == warm ]]; then
+            local i branch=0 slots=0
+            for ((i=idx+2; i<cword; i++)); do
+                case ${words[i]} in
+                    --slots)
+                        slots=1
+                        ((++i))
+                        # Bash may split --slots=2 into three words.
+                        if [[ ${words[i]} == = ]]; then ((++i)); fi
+                        (( i < cword )) || return 0 ;;
+                    --slots=*) slots=1 ;;
+                    *) branch=1 ;;
+                esac
+            done
+            if (( !slots )) && [[ --slots == "$cur"* ]]; then COMPREPLY+=(--slots); fi
+            if (( branch )) || [[ $cur == -* ]]; then return 0; fi
+        else
+            refs+=(refs/remotes refs/tags)
+        fi
         while IFS= read -r item; do
             [[ $item == "$cur"* ]] && COMPREPLY+=("$item")
         done < <(git for-each-ref --format='%(refname:short)' "${refs[@]}" 2>/dev/null)
@@ -22,7 +40,6 @@ _git_sap() {
             fork) candidates='-b --detach --untracked --include --print-path -h' ;;
             list) candidates='--porcelain -z --verbose' ;;
             remove) candidates='--force' ;;
-            warm) candidates='--slots' ;;
             *) return 0 ;;
         esac
     fi

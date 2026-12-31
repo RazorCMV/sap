@@ -30,6 +30,11 @@ git sap --help >long
 git help sap >manual
 grep -q 'GIT-SAP(1)' long
 cmp long manual
+git init -q --template= -b main orchard
+cd orchard
+printf 'target/\n' >.gitignore
+git add .gitignore
+git -c user.name=Sap -c user.email=sap@example.org commit -qm seed
 export SAP_SHARE="$prefix/share"
 /bin/bash --noprofile --norc -ec '
     source "$SAP_SHARE/bash-completion/completions/git-sap"
@@ -40,6 +45,19 @@ export SAP_SHARE="$prefix/share"
     COMP_WORDS=(git-sap fork --un)
     _sap_direct
     test "${COMPREPLY[*]}" = "--untracked"
+    warm() {
+        COMP_WORDS=(git-sap warm "$@")
+        COMP_CWORD=$((${#COMP_WORDS[@]} - 1))
+        _sap_direct
+        echo "${COMPREPLY[*]}"
+    }
+    test "$(warm --sl)" = "--slots"
+    test "$(warm main --sl)" = "--slots"
+    test "$(warm --slots "")" = ""
+    test "$(warm --slots 2 ma)" = main
+    test "$(warm --slots=2 ma)" = main
+    test "$(warm --slots = 2 ma)" = main
+    test "$(warm main --slots=2 "")" = ""
 '
 /bin/zsh -fe -c '
     fpath=("$SAP_SHARE/zsh/site-functions" $fpath)
@@ -51,12 +69,18 @@ export SAP_SHARE="$prefix/share"
     CURRENT=2
     emulate ksh -c _git_sap
     [[ $_ret == 0 ]]
+    compadd() { shift; echo "$*" }
+    warm() {
+        words=(git sap warm "$@")
+        CURRENT=$(($#words - 1))
+        emulate ksh -c _git_sap
+    }
+    [[ $(warm --sl) == --slots ]]
+    [[ $(warm main --sl) == --slots ]]
+    [[ $(warm --slots 2 ma) == main ]]
+    [[ $(warm --slots=2 ma) == main ]]
+    [[ -z $(warm main --slots=2 "") ]]
 '
-git init -q --template= -b main orchard
-cd orchard
-printf 'target/\n' >.gitignore
-git add .gitignore
-git -c user.name=Sap -c user.email=sap@example.org commit -qm seed
 mkdir target
 printf 'original\n' >target/data
 git sap doctor >../doctor
