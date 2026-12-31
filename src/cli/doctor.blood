@@ -44,6 +44,12 @@ priv fn doctor() -> u8 needs { Checkout } fails { Problem, std.sys.IoError } {
         else if fs != "apfs" { "APFS required for file sharing" }
         else if !same { "worktree and Git directory are on different volumes" }
         else { "use a new folder on this APFS volume; SAP_TRACE=1 shows checkout details" }
-    std.sys.Stdio.write_out("Sharing: $sharing\nPrewarming: ${pool_status(repo, settings)?}\n")?
+    std.sys.Stdio.write_out("Sharing: $sharing\n")?
+    // Prewarming is optional. Its problems don't affect ordinary checkouts.
+    let prewarming = pool_status(repo, settings) catch {
+        Problem { why } => "unavailable ($why)",
+        std.sys.IoError { path, kind } => "unavailable ($path: ${kind.message()})",
+    }
+    std.sys.Stdio.write_out("Prewarming: $prewarming\n")?
     0
 }
