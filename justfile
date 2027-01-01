@@ -39,9 +39,9 @@ test:
 
 # Run many more simulation seeds and fuzz cases, starting at a seed
 stress seed="1" sims="1024" cases="20000":
-    blood test --engine vm --tag simulation --seeds {{seed}}:{{sims}}
-    blood test --engine vm --tag fuzz --seeds {{seed}}:{{cases}}
-    blood test --engine vm --tag fuzz --fuzz {{cases}}
+    blood test --engine vm --tag simulation --seeds {{quote(seed + ":" + sims)}}
+    blood test --engine vm --tag fuzz --seeds {{quote(seed + ":" + cases)}}
+    blood test --engine vm --tag fuzz --fuzz {{quote(cases)}}
 
 # Build the release executable
 build:
