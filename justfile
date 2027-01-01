@@ -1,6 +1,12 @@
+set positional-arguments
+
 # List recipes
 default:
     @just --list
+
+# Fetch the locked Blood dependencies
+setup:
+    blood pkg fetch
 
 # Run CI's source checks, with the fixed seeds CI uses
 check:
@@ -17,6 +23,15 @@ check:
     cd tools && blood check
     cd tools && blood lint --dead --entry tools.main tools
     cd tools && BLOOD_NO_VERDICT_CACHE=1 blood test
+
+# Lint the CLI and tooling packages
+lint:
+    blood lint --dead --entry sap.main sap
+    cd tools && blood lint --dead --entry tools.main tools
+
+# Build and run git-sap (pass a command, e.g. `doctor`)
+run *args: build
+    ./git-sap "$@"
 
 # Run the Blood tests
 test:
